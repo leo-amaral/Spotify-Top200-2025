@@ -10,12 +10,15 @@ Created on Mon Apr 20 21:17:58 2026
 from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
+import unicodedata
 
 # Configurações
-Pasta_Dados = Path(r"C:\Users\leo_a\Downloads\Spotify 2025\Top 200")
+
+Pasta_Dados = Path(r"C:\Users\leo_a\Downloads\Spotify 2025\Data - Top 200 Brasil de 2025")
 Padrao_Arquivos = "regional-br-weekly-*.csv"
 
 # Funções
+
 def extrair_data(nome_arquivo: str) -> pd.Timestamp:
     data_str = nome_arquivo.replace("regional-br-weekly-", "").replace(".csv", "")
     return pd.to_datetime(data_str, format="%Y-%m-%d")
@@ -108,10 +111,12 @@ def grafico_artistas(df_resultado: pd.DataFrame, limite_rank: int, top_n: int = 
     plt.show()
     
 # Carregar dados
+
 df_musicas = carregar_e_unificar_arquivos(Pasta_Dados, Padrao_Arquivos)
 df_artistas = separar_artistas(df_musicas)
 
 # Definição do limite do top do usuário e definição de quantas músicas e artistas devem aparecer no gráfico
+
 print("Escolha um valor de 1 a 200 para analisar o Top do Spotify Brasil de 2025")
 n = int(input())
 
@@ -136,3 +141,93 @@ print(resultado_artistas.head(x))
 # Gráficos
 grafico_musicas(resultado_musicas, n, top_n=x)
 grafico_artistas(resultado_artistas, n, top_n=x)
+
+
+# Implementação de busca no ranking por nome de artista ou por música
+## Funções de Normalização dos textos e de busca e gráfico
+
+def normalizar_texto(texto: str) -> str:
+    texto = texto.lower().strip()
+    
+    texto = texto.replace("&", "e")
+    
+    texto = unicodedata.normalize("NFKD", texto)
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return texto
+
+def buscar_artista(df: pd.DataFrame, nome_artista: str) -> pd.DataFrame:
+    texto_normalizado = normalizar_texto(nome_artista)
+    
+    df_temporario = df.copy()
+    df_temporario["artista_normalizado"] = df_temporario["artist_names"].apply(normalizar_texto)
+    
+    df_filtrado = df_temporario[
+        df_temporario["artista_normalizado"].str.contains(texto_normalizado, na=False)
+        ].copy()
+    
+    if df_filtrado.empty:
+        print("Nenhum artista encontrado.")
+        return df_filtrado
+        
+    return df_filtrado.sort_values(["week_date", "rank"])
+
+def buscar_musica(df: pd.DataFrame, nome_musica: str) -> pd.DataFrame:
+    texto_normalizado = normalizar_texto(nome_musica)
+    
+    df_temporario = df.copy()
+    df_temporario["musica_normalizada"] = df_temporario["track_name"].apply(normalizar_texto)
+    
+    df_filtrado = df_temporario[
+        df_temporario["musica_normalizada"].str.contains(texto_normalizado, na=False)
+        ]
+    
+    if df_filtrado.empty:
+        print("Nenhuma música encontrada")
+        return df_filtrado
+    
+    return df_filtrado.sort_values(["week_date", "rank"])
+
+def grafico_evolucao_artista(df_busca: pd.DataFrame, artista: str):
+    if df_busca.empty:
+        return
+    
+    plt.figure(figsize=(14, 8))
+    
+    for musica in df_busca["track_name"].unique():
+        df_temporario = df_busca[df_busca["track_name"] == musica]
+        plt.plot(df_temporario["week_date"], df_temporario["rank"], label=musica)
+        
+    plt.gca().invert_yaxis()
+    plt.title(f"Evolução do ranking - {artista}")
+    plt.xlabel("Semana")
+    plt.ylabel("Posição no ranking")
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
+    
+## Definição da busca pelo usuário
+
+print("O que você deseja buscar?")
+print("1 - Artista")
+print("2 - Música")
+
+opcao = input()
+
+if opcao == "1":
+    print("\nDigite o nome do artista:")
+    artista_buscado = input()
+    resultado_busca = buscar_artista(df_musicas, artista_buscado)
+    
+    print(resultado_busca[["artist_names", "track_name", "rank", "week_date"]])
+    
+    grafico_evolucao_artista(resultado_busca, artista_buscado)
+    
+elif opcao == "2":
+    print("\nDigite o nome da música:")
+    musica_buscada = input()
+    resultado_busca = buscar_musica(df_musicas, musica_buscada)
+    
+    print(resultado_busca[["track_name", "artist_names", "rank", "week_date"]])
+    
+else:
+    print("Opção inválida!")
